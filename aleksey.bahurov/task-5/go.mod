@@ -1,5 +1,5 @@
 module github.com/Alehandro-de-bah/task-5
 
-go 1.26.0
+go 1.22.7
 
-require golang.org/x/sync v0.25.0
+require golang.org/x/sync v0.11.0

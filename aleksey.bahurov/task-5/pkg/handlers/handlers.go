@@ -93,9 +93,12 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 	var waitGroup sync.WaitGroup
 
 	for _, inChan := range inputs {
-		waitGroup.Go(func() {
+		waitGroup.Add(1)
+
+		go func() {
+			defer waitGroup.Done()
 			forwardInput(ctx, inChan, output)
-		})
+		}()
 	}
 
 	waitGroup.Wait()
