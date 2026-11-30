@@ -27,8 +27,10 @@ func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan str
 	}
 
 	for {
-		if ctx.Err() != nil {
+		select {
+		case <-ctx.Done():
 			return nil
+		default:
 		}
 
 		select {
@@ -59,8 +61,10 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 	index := initialIndex
 
 	for {
-		if ctx.Err() != nil {
+		select {
+		case <-ctx.Done():
 			return nil
+		default:
 		}
 
 		select {
