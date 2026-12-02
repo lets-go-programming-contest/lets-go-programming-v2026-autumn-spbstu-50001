@@ -6,8 +6,8 @@ import (
 	"log"
 	"time"
 
-	"github.com/yarosleg/task-5/pkg/conveyer"
-	"github.com/yarosleg/task-5/pkg/handlers"
+	"github.com/yarsoleg/task-5/pkg/conveyer"
+	"github.com/yarsoleg/task-5/pkg/handlers"
 )
 
 const (
