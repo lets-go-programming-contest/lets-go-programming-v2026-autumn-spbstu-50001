@@ -9,20 +9,20 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-var (
-	ErrChanNotFound = errors.New("chan not found")
-)
+var ErrChanNotFound = errors.New("chan not found")
 
 const Undefined = "undefined"
 
 type HandlerFunc func(ctx context.Context, input chan string, output chan string) error
+
 type MultiplexerFunc func(ctx context.Context, inputs []chan string, output chan string) error
+
 type SeparatorFunc func(ctx context.Context, input chan string, outputs []chan string) error
 
 type Conveyer interface {
-	RegisterDecorator(fn HandlerFunc, input, output string)
-	RegisterMultiplexer(fn MultiplexerFunc, inputs []string, output string)
-	RegisterSeparator(fn SeparatorFunc, input string, outputs []string)
+	RegisterDecorator(handler HandlerFunc, input, output string)
+	RegisterMultiplexer(handler MultiplexerFunc, inputs []string, output string)
+	RegisterSeparator(handler SeparatorFunc, input string, outputs []string)
 
 	Run(ctx context.Context) error
 	Send(input string, data string) error
@@ -59,7 +59,7 @@ func (c *conveyer) getOrCreateChannel(name string) chan string {
 	return channel
 }
 
-func (c *conveyer) RegisterDecorator(fn HandlerFunc, input, output string) {
+func (c *conveyer) RegisterDecorator(handler HandlerFunc, input, output string) {
 	inCh := c.getOrCreateChannel(input)
 	outCh := c.getOrCreateChannel(output)
 
@@ -67,27 +67,29 @@ func (c *conveyer) RegisterDecorator(fn HandlerFunc, input, output string) {
 	defer c.mu.Unlock()
 
 	c.workers = append(c.workers, func(ctx context.Context) error {
-		return fn(ctx, inCh, outCh)
+		return handler(ctx, inCh, outCh)
 	})
 }
 
-func (c *conveyer) RegisterMultiplexer(fn MultiplexerFunc, inputs []string, output string) {
+func (c *conveyer) RegisterMultiplexer(handler MultiplexerFunc, inputs []string, output string) {
 	inChans := make([]chan string, 0, len(inputs))
 	for _, name := range inputs {
 		inChans = append(inChans, c.getOrCreateChannel(name))
 	}
+
 	outCh := c.getOrCreateChannel(output)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	c.workers = append(c.workers, func(ctx context.Context) error {
-		return fn(ctx, inChans, outCh)
+		return handler(ctx, inChans, outCh)
 	})
 }
 
-func (c *conveyer) RegisterSeparator(fn SeparatorFunc, input string, outputs []string) {
+func (c *conveyer) RegisterSeparator(handler SeparatorFunc, input string, outputs []string) {
 	inCh := c.getOrCreateChannel(input)
+
 	outChans := make([]chan string, 0, len(outputs))
 	for _, name := range outputs {
 		outChans = append(outChans, c.getOrCreateChannel(name))
@@ -97,7 +99,7 @@ func (c *conveyer) RegisterSeparator(fn SeparatorFunc, input string, outputs []s
 	defer c.mu.Unlock()
 
 	c.workers = append(c.workers, func(ctx context.Context) error {
-		return fn(ctx, inCh, outChans)
+		return handler(ctx, inCh, outChans)
 	})
 }
 
@@ -113,6 +115,7 @@ func (c *conveyer) Run(ctx context.Context) error {
 
 	for _, worker := range workers {
 		workerFunc := worker
+
 		group.Go(func() error {
 			return workerFunc(groupCtx)
 		})
