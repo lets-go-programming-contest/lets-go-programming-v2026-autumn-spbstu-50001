@@ -19,7 +19,6 @@ type MultiplexerFunc func(ctx context.Context, inputs []chan string, output chan
 
 type SeparatorFunc func(ctx context.Context, input chan string, outputs []chan string) error
 
-// Делаем структуру публичной, чтобы тесты могли её использовать
 type Conveyer struct {
 	mu       sync.RWMutex
 	channels map[string]chan string
@@ -27,7 +26,6 @@ type Conveyer struct {
 	bufSize  int
 }
 
-// Возвращаем указатель на конкретную структуру
 func New(size int) *Conveyer {
 	return &Conveyer{
 		mu:       sync.RWMutex{},
@@ -37,4 +35,128 @@ func New(size int) *Conveyer {
 	}
 }
 
-// Далее все методы остаются как были, только получатель *Conveyer
+func (c *Conveyer) getOrCreateChannel(name string) chan string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if channel, ok := c.channels[name]; ok {
+		return channel
+	}
+
+	channel := make(chan string, c.bufSize)
+	c.channels[name] = channel
+
+	return channel
+}
+
+func (c *Conveyer) RegisterDecorator(handler HandlerFunc, input, output string) {
+	inCh := c.getOrCreateChannel(input)
+	outCh := c.getOrCreateChannel(output)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.workers = append(c.workers, func(ctx context.Context) error {
+		return handler(ctx, inCh, outCh)
+	})
+}
+
+func (c *Conveyer) RegisterMultiplexer(handler MultiplexerFunc, inputs []string, output string) {
+	inChans := make([]chan string, 0, len(inputs))
+	for _, name := range inputs {
+		inChans = append(inChans, c.getOrCreateChannel(name))
+	}
+
+	outCh := c.getOrCreateChannel(output)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.workers = append(c.workers, func(ctx context.Context) error {
+		return handler(ctx, inChans, outCh)
+	})
+}
+
+func (c *Conveyer) RegisterSeparator(handler SeparatorFunc, input string, outputs []string) {
+	inCh := c.getOrCreateChannel(input)
+
+	outChans := make([]chan string, 0, len(outputs))
+	for _, name := range outputs {
+		outChans = append(outChans, c.getOrCreateChannel(name))
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.workers = append(c.workers, func(ctx context.Context) error {
+		return handler(ctx, inCh, outChans)
+	})
+}
+
+func (c *Conveyer) Run(ctx context.Context) error {
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	group, groupCtx := errgroup.WithContext(runCtx)
+
+	c.mu.RLock()
+	workers := c.workers
+	c.mu.RUnlock()
+
+	for _, worker := range workers {
+		workerFunc := worker
+
+		group.Go(func() error {
+			return workerFunc(groupCtx)
+		})
+	}
+
+	defer c.shutdown()
+
+	err := group.Wait()
+	if err != nil && !errors.Is(err, context.Canceled) {
+		return fmt.Errorf("conveyer run: %w", err)
+	}
+
+	return nil
+}
+
+func (c *Conveyer) shutdown() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	for _, channel := range c.channels {
+		close(channel)
+	}
+}
+
+func (c *Conveyer) Send(input string, data string) error {
+	c.mu.RLock()
+	channel, ok := c.channels[input]
+	c.mu.RUnlock()
+
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrChanNotFound, input)
+	}
+
+	channel <- data
+
+	return nil
+}
+
+func (c *Conveyer) Recv(output string) (string, error) {
+	c.mu.RLock()
+	channel, ok := c.channels[output]
+	c.mu.RUnlock()
+
+	if !ok {
+		return "", fmt.Errorf("%w: %s", ErrChanNotFound, output)
+	}
+
+	val, opened := <-channel
+	if !opened {
+		return Undefined, nil
+	}
+
+	return val, nil
+}
