@@ -21,53 +21,55 @@ type Conveyer struct {
 func New(size int) *Conveyer {
 	return &Conveyer{
 		size:     size,
+		mu:       sync.RWMutex{},
 		channels: make(map[string]chan string),
+		handlers: make([]func(ctx context.Context) error, 0),
 	}
 }
 
 func (c *Conveyer) RegisterDecorator(
-	fn func(ctx context.Context, input chan string, output chan string) error,
+	handlerFunc func(ctx context.Context, input chan string, output chan string) error,
 	input string,
 	output string,
 ) {
-	in, out := c.channel(input), c.channel(output)
+	inputChan, outputChan := c.channel(input), c.channel(output)
 
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
-		return fn(ctx, in, out)
+		return handlerFunc(ctx, inputChan, outputChan)
 	})
 }
 
 func (c *Conveyer) RegisterMultiplexer(
-	fn func(ctx context.Context, inputs []chan string, output chan string) error,
+	handlerFunc func(ctx context.Context, inputs []chan string, output chan string) error,
 	inputs []string,
 	output string,
 ) {
-	ins := make([]chan string, 0, len(inputs))
-	for _, id := range inputs {
-		ins = append(ins, c.channel(id))
+	inputChans := make([]chan string, 0, len(inputs))
+	for _, name := range inputs {
+		inputChans = append(inputChans, c.channel(name))
 	}
 
-	out := c.channel(output)
+	outputChan := c.channel(output)
 
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
-		return fn(ctx, ins, out)
+		return handlerFunc(ctx, inputChans, outputChan)
 	})
 }
 
 func (c *Conveyer) RegisterSeparator(
-	fn func(ctx context.Context, input chan string, outputs []chan string) error,
+	handlerFunc func(ctx context.Context, input chan string, outputs []chan string) error,
 	input string,
 	outputs []string,
 ) {
-	in := c.channel(input)
+	inputChan := c.channel(input)
 
-	outs := make([]chan string, 0, len(outputs))
-	for _, id := range outputs {
-		outs = append(outs, c.channel(id))
+	outputChans := make([]chan string, 0, len(outputs))
+	for _, name := range outputs {
+		outputChans = append(outputChans, c.channel(name))
 	}
 
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
-		return fn(ctx, in, outs)
+		return handlerFunc(ctx, inputChan, outputChans)
 	})
 }
 
@@ -76,20 +78,21 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	defer cancel()
 
 	var (
-		wg      sync.WaitGroup
-		errOnce sync.Once
-		runErr  error
+		waitGroup sync.WaitGroup
+		errOnce   sync.Once
+		runErr    error
 	)
 
 	for _, handler := range c.handlers {
-		wg.Add(1)
+		waitGroup.Add(1)
 
 		go func() {
-			defer wg.Done()
+			defer waitGroup.Done()
 
 			if err := handler(ctx); err != nil {
 				errOnce.Do(func() {
 					runErr = err
+
 					cancel()
 				})
 			}
@@ -97,36 +100,36 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	}
 
 	<-ctx.Done()
-	wg.Wait()
+	waitGroup.Wait()
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	for _, ch := range c.channels {
-		close(ch)
+	for _, channel := range c.channels {
+		close(channel)
 	}
 
 	return runErr
 }
 
 func (c *Conveyer) Send(input string, data string) error {
-	ch, err := c.find(input)
+	channel, err := c.find(input)
 	if err != nil {
 		return err
 	}
 
-	ch <- data
+	channel <- data
 
 	return nil
 }
 
 func (c *Conveyer) Recv(output string) (string, error) {
-	ch, err := c.find(output)
+	channel, err := c.find(output)
 	if err != nil {
 		return "", err
 	}
 
-	data, ok := <-ch
+	data, ok := <-channel
 	if !ok {
 		return undefined, nil
 	}
@@ -134,27 +137,27 @@ func (c *Conveyer) Recv(output string) (string, error) {
 	return data, nil
 }
 
-func (c *Conveyer) channel(id string) chan string {
+func (c *Conveyer) channel(name string) chan string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	ch, ok := c.channels[id]
+	channel, ok := c.channels[name]
 	if !ok {
-		ch = make(chan string, c.size)
-		c.channels[id] = ch
+		channel = make(chan string, c.size)
+		c.channels[name] = channel
 	}
 
-	return ch
+	return channel
 }
 
-func (c *Conveyer) find(id string) (chan string, error) {
+func (c *Conveyer) find(name string) (chan string, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	ch, ok := c.channels[id]
+	channel, ok := c.channels[name]
 	if !ok {
 		return nil, ErrChanNotFound
 	}
 
-	return ch, nil
+	return channel, nil
 }
