@@ -154,6 +154,7 @@ func (c *Conveyer) Run(ctx context.Context) error {
 
 	if c.started {
 		c.mu.Unlock()
+
 		return ErrAlreadyStarted
 	}
 
@@ -162,6 +163,18 @@ func (c *Conveyer) Run(ctx context.Context) error {
 
 	c.mu.Unlock()
 
+	runError := c.runHandlers(ctx, handlers)
+
+	close(c.done)
+	c.closeChannels()
+
+	return runError
+}
+
+func (c *Conveyer) runHandlers(
+	ctx context.Context,
+	handlers []handlerFn,
+) error {
 	runContext, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -208,10 +221,7 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	}
 
 	cancel()
-	close(c.done)
-
 	waitGroup.Wait()
-	c.closeChannels()
 
 	if ctx.Err() != nil {
 		return nil
@@ -226,21 +236,25 @@ func (c *Conveyer) Send(input string, data string) error {
 	channel, exists := c.channels[input]
 	if !exists {
 		c.mu.RUnlock()
+
 		return ErrChanNotFound
 	}
 
 	if c.stopped {
 		c.mu.RUnlock()
+
 		return ErrConveyerStopped
 	}
 
 	select {
 	case <-c.done:
 		c.mu.RUnlock()
+
 		return ErrConveyerStopped
 
 	case channel <- data:
 		c.mu.RUnlock()
+
 		return nil
 	}
 }
