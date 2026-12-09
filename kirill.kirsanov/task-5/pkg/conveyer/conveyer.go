@@ -138,12 +138,22 @@ func (c *Conveyer) RegisterSeparator(
 	})
 }
 
+func (c *Conveyer) closeChannels() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.stopped = true
+
+	for _, channel := range c.channels {
+		close(channel)
+	}
+}
+
 func (c *Conveyer) Run(ctx context.Context) error {
 	c.mu.Lock()
 
 	if c.started {
 		c.mu.Unlock()
-
 		return ErrAlreadyStarted
 	}
 
@@ -201,15 +211,7 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	close(c.done)
 
 	waitGroup.Wait()
-
-	c.mu.Lock()
-	c.stopped = true
-
-	for _, channel := range c.channels {
-		close(channel)
-	}
-
-	c.mu.Unlock()
+	c.closeChannels()
 
 	if ctx.Err() != nil {
 		return nil
@@ -224,25 +226,21 @@ func (c *Conveyer) Send(input string, data string) error {
 	channel, exists := c.channels[input]
 	if !exists {
 		c.mu.RUnlock()
-
 		return ErrChanNotFound
 	}
 
 	if c.stopped {
 		c.mu.RUnlock()
-
 		return ErrConveyerStopped
 	}
 
 	select {
 	case <-c.done:
 		c.mu.RUnlock()
-
 		return ErrConveyerStopped
 
 	case channel <- data:
 		c.mu.RUnlock()
-
 		return nil
 	}
 }
