@@ -1,0 +1,122 @@
+package handlers
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+)
+
+const (
+	decoratorPrefix = "decorated: "
+	noDecoratorMark = "no decorator"
+	noMultiplexer   = "no multiplexer"
+)
+
+var ErrNoDecorator = errors.New("can't be decorated")
+
+func PrefixDecoratorFunc(
+	ctx context.Context,
+	input chan string,
+	output chan string,
+) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+
+		case value, ok := <-input:
+			if !ok {
+				return nil
+			}
+
+			if strings.Contains(value, noDecoratorMark) {
+				return fmt.Errorf("%q: %w", value, ErrNoDecorator)
+			}
+
+			if !strings.HasPrefix(value, decoratorPrefix) {
+				value = decoratorPrefix + value
+			}
+
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case output <- value:
+			}
+		}
+	}
+}
+
+func SeparatorFunc(
+	ctx context.Context,
+	input chan string,
+	outputs []chan string,
+) error {
+	if len(outputs) == 0 {
+		return nil
+	}
+
+	index := 0
+
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+
+		case value, ok := <-input:
+			if !ok {
+				return nil
+			}
+
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case outputs[index] <- value:
+				index = (index + 1) % len(outputs)
+			}
+		}
+	}
+}
+
+func MultiplexerFunc(
+	ctx context.Context,
+	inputs []chan string,
+	output chan string,
+) error {
+	var wg sync.WaitGroup
+
+	for _, input := range inputs {
+		wg.Add(1)
+
+		go func(ch chan string) {
+			defer wg.Done()
+
+			for {
+				select {
+				case <-ctx.Done():
+					return
+
+				case value, ok := <-ch:
+					if !ok {
+						return
+					}
+
+					if strings.Contains(value, noMultiplexer) {
+						continue
+					}
+
+					select {
+					case <-ctx.Done():
+						return
+					case output <- value:
+					}
+				}
+			}
+		}(input)
+	}
+
+	wg.Wait()
+
+	return nil
+}
