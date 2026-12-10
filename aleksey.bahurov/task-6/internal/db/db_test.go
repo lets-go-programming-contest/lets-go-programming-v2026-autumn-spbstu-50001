@@ -32,11 +32,6 @@ func TestGetUniqueNames(t *testing.T) {
 func runNamesQueryTest(t *testing.T, expectedQuery string, queryFn func(db.DBService) ([]string, error)) {
 	t.Helper()
 
-	mockDB, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
-	require.NoError(t, err)
-
-	dbService := db.New(mockDB)
-
 	testCases := []testCaseDB{
 		{
 			name:  "success",
@@ -67,6 +62,13 @@ func runNamesQueryTest(t *testing.T, expectedQuery string, queryFn func(db.DBSer
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			mockDB, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+			require.NoError(t, err)
+
+			dbService := db.New(mockDB)
+
 			exp := mock.ExpectQuery(expectedQuery)
 			if tc.rows != nil {
 				exp.WillReturnRows(tc.rows)
@@ -84,18 +86,16 @@ func runNamesQueryTest(t *testing.T, expectedQuery string, queryFn func(db.DBSer
 				}
 
 				require.Nil(t, names)
-
-				return
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, tc.names, names)
 			}
 
-			require.NoError(t, err)
-			require.Equal(t, tc.names, names)
+			mock.ExpectClose()
+			require.NoError(t, mockDB.Close())
+			require.NoError(t, mock.ExpectationsWereMet())
 		})
 	}
-
-	mock.ExpectClose()
-	require.NoError(t, mockDB.Close())
-	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func mockDBRows(names []string) *sqlmock.Rows {

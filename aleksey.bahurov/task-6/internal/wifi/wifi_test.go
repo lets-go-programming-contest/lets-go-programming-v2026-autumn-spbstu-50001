@@ -46,6 +46,8 @@ func TestGetAddresses(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			mockWifi := NewWiFiHandle(t)
 			wifiService := myWifi.New(mockWifi)
 
@@ -98,6 +100,8 @@ func TestGetNames(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			mockWifi := NewWiFiHandle(t)
 			wifiService := myWifi.New(mockWifi)
 
