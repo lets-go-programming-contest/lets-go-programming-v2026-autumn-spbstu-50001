@@ -26,6 +26,7 @@ func (h *MinHeap) Push(x any) {
 	if !ok {
 		return
 	}
+
 	*h = append(*h, value)
 }
 

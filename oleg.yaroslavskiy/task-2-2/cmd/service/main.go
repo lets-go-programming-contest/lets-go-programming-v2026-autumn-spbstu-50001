@@ -42,6 +42,7 @@ func main() {
 
 	for _, rating := range ratings {
 		heap.Push(dishHeap, rating)
+
 		if dishHeap.Len() > preference {
 			_, err := dishHeap.SafePop()
 			if err != nil {
