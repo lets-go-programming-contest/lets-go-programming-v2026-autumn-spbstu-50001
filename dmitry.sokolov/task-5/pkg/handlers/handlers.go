@@ -28,12 +28,15 @@ func PrefixDecoratorFunc(
 			if !ok {
 				return nil
 			}
+
 			if strings.Contains(data, noDecoratorSubstr) {
 				return ErrCantBeDecorated
 			}
+
 			if !strings.HasPrefix(data, decoratedPrefix) {
 				data = decoratedPrefix + data
 			}
+
 			select {
 			case <-ctx.Done():
 				return nil
@@ -53,6 +56,7 @@ func SeparatorFunc(
 	}
 
 	idx := 0
+
 	for {
 		select {
 		case <-ctx.Done():
@@ -61,6 +65,7 @@ func SeparatorFunc(
 			if !ok {
 				return nil
 			}
+
 			select {
 			case <-ctx.Done():
 				return nil
@@ -76,23 +81,27 @@ func MultiplexerFunc(
 	inputs []chan string,
 	output chan string,
 ) error {
-	var wg sync.WaitGroup
+	var waitGroup sync.WaitGroup
 
 	for _, inCh := range inputs {
-		wg.Add(1)
-		go func(ch chan string) {
-			defer wg.Done()
+		waitGroup.Add(1)
+
+		go func(inputChan chan string) {
+			defer waitGroup.Done()
+
 			for {
 				select {
 				case <-ctx.Done():
 					return
-				case data, ok := <-ch:
+				case data, ok := <-inputChan:
 					if !ok {
 						return
 					}
+
 					if strings.Contains(data, noMultiplexerSubstr) {
 						continue
 					}
+
 					select {
 					case <-ctx.Done():
 						return
@@ -103,7 +112,7 @@ func MultiplexerFunc(
 		}(inCh)
 	}
 
-	wg.Wait()
+	waitGroup.Wait()
 
 	return nil
 }
