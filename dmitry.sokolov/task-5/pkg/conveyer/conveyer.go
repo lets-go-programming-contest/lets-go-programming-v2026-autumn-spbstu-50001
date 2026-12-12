@@ -31,8 +31,8 @@ func New(size int) *Conveyer {
 }
 
 func (c *Conveyer) getOrCreateChan(name string) chan string {
-	channel, ok := c.channels[name]
-	if !ok {
+	channel, exists := c.channels[name]
+	if !exists {
 		channel = make(chan string, c.size)
 		c.channels[name] = channel
 	}
@@ -158,10 +158,10 @@ func (c *Conveyer) closeChannels() {
 
 func (c *Conveyer) Send(input string, data string) error {
 	c.mu.RLock()
-	channel, ok := c.channels[input]
+	channel, exists := c.channels[input]
 	c.mu.RUnlock()
 
-	if !ok {
+	if !exists {
 		return ErrChanNotFound
 	}
 
@@ -172,15 +172,15 @@ func (c *Conveyer) Send(input string, data string) error {
 
 func (c *Conveyer) Recv(output string) (string, error) {
 	c.mu.RLock()
-	channel, ok := c.channels[output]
+	channel, exists := c.channels[output]
 	c.mu.RUnlock()
 
-	if !ok {
+	if !exists {
 		return "", ErrChanNotFound
 	}
 
-	val, ok := <-channel
-	if !ok {
+	val, isOpen := <-channel
+	if !isOpen {
 		return Undefined, nil
 	}
 
