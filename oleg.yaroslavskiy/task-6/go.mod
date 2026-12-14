@@ -1,10 +1,10 @@
 module github.com/yarsoleg/task-6
 
-go 1.22.7
+go 1.26.0
 
 require (
 	github.com/DATA-DOG/go-sqlmock v1.5.2
-	github.com/mdlayher/wifi v0.10.0
+	github.com/mdlayher/wifi v0.9.0
 	github.com/stretchr/testify v1.12.1
 )
 
