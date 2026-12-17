@@ -39,10 +39,13 @@ func (conv *Conveyer) RegisterDecorator(
 	input string,
 	output string,
 ) {
-	inChan := conv.channelFor(input)
-	outChan := conv.channelFor(output)
+	conv.lock.Lock()
+	defer conv.lock.Unlock()
 
-	conv.addTask(func(ctx context.Context) error {
+	inChan := conv.channelLocked(input)
+	outChan := conv.channelLocked(output)
+
+	conv.tasks = append(conv.tasks, func(ctx context.Context) error {
 		return handler(ctx, inChan, outChan)
 	})
 }
@@ -52,10 +55,13 @@ func (conv *Conveyer) RegisterMultiplexer(
 	inputs []string,
 	output string,
 ) {
-	inChans := conv.channelsFor(inputs)
-	outChan := conv.channelFor(output)
+	conv.lock.Lock()
+	defer conv.lock.Unlock()
 
-	conv.addTask(func(ctx context.Context) error {
+	inChans := conv.channelsLocked(inputs)
+	outChan := conv.channelLocked(output)
+
+	conv.tasks = append(conv.tasks, func(ctx context.Context) error {
 		return handler(ctx, inChans, outChan)
 	})
 }
@@ -65,55 +71,52 @@ func (conv *Conveyer) RegisterSeparator(
 	input string,
 	outputs []string,
 ) {
-	inChan := conv.channelFor(input)
-	outChans := conv.channelsFor(outputs)
+	conv.lock.Lock()
+	defer conv.lock.Unlock()
 
-	conv.addTask(func(ctx context.Context) error {
+	inChan := conv.channelLocked(input)
+	outChans := conv.channelsLocked(outputs)
+
+	conv.tasks = append(conv.tasks, func(ctx context.Context) error {
 		return handler(ctx, inChan, outChans)
 	})
 }
 
 func (conv *Conveyer) Run(ctx context.Context) error {
+	conv.lock.RLock()
+	tasks := make([]func(ctx context.Context) error, len(conv.tasks))
+	copy(tasks, conv.tasks)
+	conv.lock.RUnlock()
+
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	errCh := make(chan error, len(conv.tasks))
-	doneCh := make(chan struct{})
+	var (
+		waitGroup sync.WaitGroup
+		errOnce   sync.Once
+		runErr    error
+	)
 
-	var waitGroup sync.WaitGroup
-
-	for _, job := range conv.tasks {
+	for _, job := range tasks {
 		waitGroup.Add(1)
 
 		go func() {
 			defer waitGroup.Done()
 
 			if err := job(runCtx); err != nil {
-				errCh <- err
+				errOnce.Do(func() {
+					runErr = err
+
+					cancel()
+				})
 			}
 		}()
 	}
 
-	if len(conv.tasks) > 0 {
-		go func() {
-			waitGroup.Wait()
-			close(doneCh)
-		}()
+	if len(tasks) == 0 {
+		<-runCtx.Done()
 	}
 
-	var runErr error
-
-	select {
-	case <-runCtx.Done():
-	case runErr = <-errCh:
-	case <-doneCh:
-		select {
-		case runErr = <-errCh:
-		default:
-		}
-	}
-
-	cancel()
 	waitGroup.Wait()
 	conv.shutdown()
 
@@ -158,10 +161,7 @@ func (conv *Conveyer) Recv(output string) (string, error) {
 	return data, nil
 }
 
-func (conv *Conveyer) channelFor(name string) chan string {
-	conv.lock.Lock()
-	defer conv.lock.Unlock()
-
+func (conv *Conveyer) channelLocked(name string) chan string {
 	channel, found := conv.channels[name]
 	if !found {
 		channel = make(chan string, conv.size)
@@ -171,21 +171,14 @@ func (conv *Conveyer) channelFor(name string) chan string {
 	return channel
 }
 
-func (conv *Conveyer) channelsFor(names []string) []chan string {
+func (conv *Conveyer) channelsLocked(names []string) []chan string {
 	result := make([]chan string, 0, len(names))
 
 	for _, name := range names {
-		result = append(result, conv.channelFor(name))
+		result = append(result, conv.channelLocked(name))
 	}
 
 	return result
-}
-
-func (conv *Conveyer) addTask(job func(ctx context.Context) error) {
-	conv.lock.Lock()
-	defer conv.lock.Unlock()
-
-	conv.tasks = append(conv.tasks, job)
 }
 
 func (conv *Conveyer) shutdown() {
