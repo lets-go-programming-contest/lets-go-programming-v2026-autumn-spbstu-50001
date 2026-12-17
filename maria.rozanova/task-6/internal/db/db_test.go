@@ -1,21 +1,29 @@
-package db
+package db_test
 
 import (
 	"errors"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/mrzls/lets-go-programming-v2026-autumn-spbstu-50001/maria.rozanova/task-6/internal/db"
 	"github.com/stretchr/testify/require"
 )
 
-type namesMethod func(DBService) ([]string, error)
+var (
+	errConnection = errors.New("connection failed")
+	errRead       = errors.New("read failed")
+)
+
+type namesMethod func(db.DBService) ([]string, error)
 
 func TestGetNames(t *testing.T) {
-	checkNames(t, "SELECT name FROM users", DBService.GetNames)
+	t.Parallel()
+	checkNames(t, "SELECT name FROM users", db.DBService.GetNames)
 }
 
 func TestGetUniqueNames(t *testing.T) {
-	checkNames(t, "SELECT DISTINCT name FROM users", DBService.GetUniqueNames)
+	t.Parallel()
+	checkNames(t, "SELECT DISTINCT name FROM users", db.DBService.GetUniqueNames)
 }
 
 func checkNames(t *testing.T, query string, method namesMethod) {
@@ -41,7 +49,7 @@ func checkNames(t *testing.T, query string, method namesMethod) {
 		},
 		{
 			name:    "database error",
-			dbError: errors.New("connection failed"),
+			dbError: errConnection,
 			wantErr: true,
 		},
 		{
@@ -53,18 +61,20 @@ func checkNames(t *testing.T, query string, method namesMethod) {
 			name: "iteration error",
 			rows: sqlmock.NewRows([]string{"name"}).
 				AddRow("Maria").
-				RowError(0, errors.New("read failed")),
+				RowError(0, errRead),
 			wantErr: true,
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			mockDB, mock, err := sqlmock.New()
 			require.NoError(t, err)
 			defer mockDB.Close()
 
-			service := New(mockDB)
+			service := db.New(mockDB)
 
 			expectation := mock.ExpectQuery(query)
 			if test.dbError != nil {

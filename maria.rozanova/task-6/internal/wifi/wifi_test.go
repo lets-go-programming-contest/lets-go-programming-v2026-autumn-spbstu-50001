@@ -1,4 +1,4 @@
-package wifi
+package wifi_test
 
 import (
 	"errors"
@@ -6,8 +6,11 @@ import (
 	"testing"
 
 	wifiapi "github.com/mdlayher/wifi"
+	wifiservice "github.com/mrzls/lets-go-programming-v2026-autumn-spbstu-50001/maria.rozanova/task-6/internal/wifi"
 	"github.com/stretchr/testify/require"
 )
+
+var errConnection = errors.New("connection failed")
 
 type mockWiFi struct {
 	interfaces []*wifiapi.Interface
@@ -19,6 +22,8 @@ func (m mockWiFi) Interfaces() ([]*wifiapi.Interface, error) {
 }
 
 func TestGetNames(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name       string
 		interfaces []*wifiapi.Interface
@@ -40,14 +45,16 @@ func TestGetNames(t *testing.T) {
 		},
 		{
 			name:    "interfaces error",
-			err:     errors.New("connection failed"),
+			err:     errConnection,
 			wantErr: true,
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			service := New(mockWiFi{
+			t.Parallel()
+
+			service := wifiservice.New(mockWiFi{
 				interfaces: test.interfaces,
 				err:        test.err,
 			})
@@ -65,6 +72,8 @@ func TestGetNames(t *testing.T) {
 }
 
 func TestGetAddresses(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name       string
 		interfaces []*wifiapi.Interface
@@ -89,14 +98,16 @@ func TestGetAddresses(t *testing.T) {
 		},
 		{
 			name:    "interfaces error",
-			err:     errors.New("connection failed"),
+			err:     errConnection,
 			wantErr: true,
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			service := New(mockWiFi{
+			t.Parallel()
+
+			service := wifiservice.New(mockWiFi{
 				interfaces: test.interfaces,
 				err:        test.err,
 			})
