@@ -79,6 +79,10 @@ func (conv *myConveyer) RegisterMultiplexer(
 	inputs []string,
 	output string,
 ) {
+	if handlerFn == nil {
+		panic(msgNilHandler)
+	}
+
 	conv.mutex.Lock()
 	defer conv.mutex.Unlock()
 
@@ -88,10 +92,6 @@ func (conv *myConveyer) RegisterMultiplexer(
 	}
 
 	outChan := conv.getOrCreateChannelLocked(output)
-
-	if handlerFn == nil {
-		return
-	}
 
 	conv.handlers = append(conv.handlers, func(ctx context.Context) error {
 		return handlerFn(ctx, inChans, outChan)
@@ -103,6 +103,10 @@ func (conv *myConveyer) RegisterSeparator(
 	input string,
 	outputs []string,
 ) {
+	if handlerFn == nil {
+		panic(msgNilHandler)
+	}
+
 	conv.mutex.Lock()
 	defer conv.mutex.Unlock()
 
@@ -111,10 +115,6 @@ func (conv *myConveyer) RegisterSeparator(
 	outChans := make([]chan string, emptyLen, len(outputs))
 	for _, name := range outputs {
 		outChans = append(outChans, conv.getOrCreateChannelLocked(name))
-	}
-
-	if handlerFn == nil {
-		return
 	}
 
 	conv.handlers = append(conv.handlers, func(ctx context.Context) error {
