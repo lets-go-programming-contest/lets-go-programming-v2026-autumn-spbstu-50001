@@ -122,10 +122,6 @@ func (conv *myConveyer) RegisterSeparator(
 }
 
 func (conv *myConveyer) Run(ctx context.Context) error {
-	if len(conv.handlers) == 0 {
-		return nil
-	}
-
 	if !conv.started.CompareAndSwap(false, true) {
 		return errAlreadyRun
 	}
@@ -136,6 +132,10 @@ func (conv *myConveyer) Run(ctx context.Context) error {
 	handlers := make([]handlerFunc, len(conv.handlers))
 	copy(handlers, conv.handlers)
 	conv.mutex.RUnlock()
+
+	if len(handlers) == 0 {
+		return nil
+	}
 
 	group, groupCtx := errgroup.WithContext(ctx)
 
