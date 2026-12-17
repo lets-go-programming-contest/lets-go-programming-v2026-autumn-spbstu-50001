@@ -43,13 +43,14 @@ func New(size int) *myConveyer {
 	}
 
 	return &myConveyer{
-		mutex:    sync.RWMutex{},
-		size:     size,
-		channels: make(map[string]chan string),
-		handlers: make([]handlerFunc, 0),
-		stopCh:   make(chan struct{}),
-		closed:   false,
-		started:  atomic.Bool{},
+		mutex:     sync.RWMutex{},
+		size:      size,
+		channels:  make(map[string]chan string),
+		handlers:  make([]handlerFunc, 0),
+		stopCh:    make(chan struct{}),
+		closeOnce: sync.Once{},
+		closed:    false,
+		started:   atomic.Bool{},
 	}
 }
 
