@@ -144,10 +144,6 @@ func (conv *myConveyer) Run(ctx context.Context) error {
 	}
 
 	if err := group.Wait(); err != nil {
-		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-			return nil
-		}
-
 		return fmt.Errorf("%s: %w", errMsgRunFailed, err)
 	}
 
