@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 )
 
 var (
 	ErrCantDecorate = errors.New("can't be decorated")
-	ErrEmptyChannel = errors.New("empty channel")
 )
 
 const (
@@ -45,10 +45,6 @@ func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan str
 }
 
 func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string) error {
-	if len(outputs) == 0 {
-		return ErrEmptyChannel
-	}
-
 	index := 0
 
 	for {
@@ -58,6 +54,10 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 		case data, ok := <-input:
 			if !ok {
 				return nil
+			}
+
+			if len(outputs) == 0 {
+				continue
 			}
 
 			outCh := outputs[index%len(outputs)]
@@ -73,32 +73,38 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 }
 
 func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan string) error {
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		default:
-		}
+	var wg sync.WaitGroup
 
-		for _, in := range inputs {
-			select {
-			case data, ok := <-in:
-				if !ok {
-					continue
-				}
+	for _, in := range inputs {
+		wg.Add(1)
 
-				if strings.Contains(data, NoMultiplexerMarker) {
-					continue
-				}
+		go func(ch chan string) {
+			defer wg.Done()
 
+			for {
 				select {
-				case output <- data:
 				case <-ctx.Done():
-					return nil
+					return
+				case data, ok := <-ch:
+					if !ok {
+						return
+					}
+
+					if strings.Contains(data, NoMultiplexerMarker) {
+						continue
+					}
+
+					select {
+					case output <- data:
+					case <-ctx.Done():
+						return
+					}
 				}
-			default:
-				continue
 			}
-		}
+		}(in)
 	}
+
+	wg.Wait()
+
+	return nil
 }
