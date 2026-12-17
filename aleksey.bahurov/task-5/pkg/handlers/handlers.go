@@ -30,12 +30,6 @@ func PrefixDecoratorFunc(ctx context.Context, input chan string, output chan str
 		select {
 		case <-ctx.Done():
 			return nil
-		default:
-		}
-
-		select {
-		case <-ctx.Done():
-			return nil
 		case data, opened := <-input:
 			if !opened {
 				return nil
@@ -61,12 +55,6 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 	index := initialIndex
 
 	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		default:
-		}
-
 		select {
 		case <-ctx.Done():
 			return nil
