@@ -15,7 +15,6 @@ const (
 	msgNilHandler   = "conveyer: nil handler"
 
 	minChanSize   = 0
-	emptyLen      = 0
 	senderWGDelta = 1
 )
 
@@ -46,7 +45,7 @@ func New(size int) *myConveyer {
 		mutex:     sync.RWMutex{},
 		size:      size,
 		channels:  make(map[string]chan string),
-		handlers:  make([]handlerFunc, emptyLen),
+		handlers:  make([]handlerFunc, 0),
 		stopCh:    make(chan struct{}),
 		sendersWG: sync.WaitGroup{},
 		closeOnce: sync.Once{},
@@ -86,7 +85,7 @@ func (conv *myConveyer) RegisterMultiplexer(
 	conv.mutex.Lock()
 	defer conv.mutex.Unlock()
 
-	inChans := make([]chan string, emptyLen, len(inputs))
+	inChans := make([]chan string, 0, len(inputs))
 	for _, name := range inputs {
 		inChans = append(inChans, conv.getOrCreateChannelLocked(name))
 	}
@@ -112,7 +111,7 @@ func (conv *myConveyer) RegisterSeparator(
 
 	inChan := conv.getOrCreateChannelLocked(input)
 
-	outChans := make([]chan string, emptyLen, len(outputs))
+	outChans := make([]chan string, 0, len(outputs))
 	for _, name := range outputs {
 		outChans = append(outChans, conv.getOrCreateChannelLocked(name))
 	}
@@ -132,7 +131,7 @@ func (conv *myConveyer) Run(ctx context.Context) error {
 
 	group, groupCtx := errgroup.WithContext(ctx)
 
-	if len(handlers) == emptyLen {
+	if len(handlers) == 0 {
 		<-groupCtx.Done()
 
 		return nil
