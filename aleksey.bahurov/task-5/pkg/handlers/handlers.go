@@ -126,10 +126,6 @@ func validateChannelSlice(single chan string, slice []chan string) error {
 
 func forwardInput(ctx context.Context, input <-chan string, output chan<- string) {
 	for {
-		if ctx.Err() != nil {
-			return
-		}
-
 		select {
 		case <-ctx.Done():
 			return
