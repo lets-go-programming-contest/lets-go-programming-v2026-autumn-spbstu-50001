@@ -7,9 +7,7 @@ import (
 	"sync"
 )
 
-var (
-	ErrCantDecorate = errors.New("can't be decorated")
-)
+var ErrCantDecorate = errors.New("can't be decorated")
 
 const (
 	DecoratedPrefix     = "decorated: "
@@ -73,19 +71,19 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 }
 
 func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan string) error {
-	var wg sync.WaitGroup
+	var waitGroup sync.WaitGroup
 
-	for _, in := range inputs {
-		wg.Add(1)
+	for _, inputChannel := range inputs {
+		waitGroup.Add(1)
 
-		go func(ch chan string) {
-			defer wg.Done()
+		go func(channel chan string) {
+			defer waitGroup.Done()
 
 			for {
 				select {
 				case <-ctx.Done():
 					return
-				case data, ok := <-ch:
+				case data, ok := <-channel:
 					if !ok {
 						return
 					}
@@ -101,10 +99,10 @@ func MultiplexerFunc(ctx context.Context, inputs []chan string, output chan stri
 					}
 				}
 			}
-		}(in)
+		}(inputChannel)
 	}
 
-	wg.Wait()
+	waitGroup.Wait()
 
 	return nil
 }
