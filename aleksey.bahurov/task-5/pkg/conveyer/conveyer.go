@@ -12,6 +12,7 @@ import (
 const (
 	undefinedValue  = "undefined"
 	errMsgRunFailed = "conveyer run failed"
+	msgNilHandler   = "conveyer: nil handler"
 
 	minChanSize   = 0
 	emptyLen      = 0
@@ -58,15 +59,15 @@ func (conv *myConveyer) RegisterDecorator(
 	input string,
 	output string,
 ) {
+	if handlerFn == nil {
+		panic(msgNilHandler)
+	}
+
 	conv.mutex.Lock()
 	defer conv.mutex.Unlock()
 
 	inChan := conv.getOrCreateChannelLocked(input)
 	outChan := conv.getOrCreateChannelLocked(output)
-
-	if handlerFn == nil {
-		return
-	}
 
 	conv.handlers = append(conv.handlers, func(ctx context.Context) error {
 		return handlerFn(ctx, inChan, outChan)
