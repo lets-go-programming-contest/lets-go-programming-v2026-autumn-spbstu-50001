@@ -15,8 +15,7 @@ const (
 	errMsgRunFailed = "conveyer run failed"
 	msgNilHandler   = "conveyer: nil handler"
 
-	minChanSize   = 0
-	senderWGDelta = 1
+	minChanSize = 0
 )
 
 var (
@@ -33,7 +32,7 @@ type myConveyer struct {
 	channels  map[string]chan string
 	handlers  []handlerFunc
 	stopCh    chan struct{}
-	sendersWG sync.WaitGroup
+	closeOnce sync.Once
 	closed    bool
 	started   atomic.Bool
 }
@@ -44,13 +43,13 @@ func New(size int) *myConveyer {
 	}
 
 	return &myConveyer{
-		mutex:     sync.RWMutex{},
-		size:      size,
-		channels:  make(map[string]chan string),
-		handlers:  make([]handlerFunc, 0),
-		stopCh:    make(chan struct{}),
-		sendersWG: sync.WaitGroup{},
-		closed:    false,
+		mutex:    sync.RWMutex{},
+		size:     size,
+		channels: make(map[string]chan string),
+		handlers: make([]handlerFunc, 0),
+		stopCh:   make(chan struct{}),
+		closed:   false,
+		started:  atomic.Bool{},
 	}
 }
 
@@ -123,6 +122,10 @@ func (conv *myConveyer) RegisterSeparator(
 }
 
 func (conv *myConveyer) Run(ctx context.Context) error {
+	if len(conv.handlers) == 0 {
+		return nil
+	}
+
 	if !conv.started.CompareAndSwap(false, true) {
 		return errAlreadyRun
 	}
@@ -135,12 +138,6 @@ func (conv *myConveyer) Run(ctx context.Context) error {
 	conv.mutex.RUnlock()
 
 	group, groupCtx := errgroup.WithContext(ctx)
-
-	if len(handlers) == 0 {
-		<-groupCtx.Done()
-
-		return nil
-	}
 
 	for _, handler := range handlers {
 		group.Go(func() error {
@@ -157,24 +154,16 @@ func (conv *myConveyer) Run(ctx context.Context) error {
 
 func (conv *myConveyer) Send(input string, data string) error {
 	conv.mutex.RLock()
+	defer conv.mutex.RUnlock()
 
 	channel, exists := conv.channels[input]
 	if !exists {
-		conv.mutex.RUnlock()
-
 		return fmt.Errorf("%s: %w", input, errChanNotFound)
 	}
 
 	if conv.closed {
-		conv.mutex.RUnlock()
-
 		return fmt.Errorf("%s: %w", input, errChanClosed)
 	}
-
-	conv.sendersWG.Add(senderWGDelta)
-	conv.mutex.RUnlock()
-
-	defer conv.sendersWG.Done()
 
 	select {
 	case channel <- data:
@@ -213,18 +202,16 @@ func (conv *myConveyer) getOrCreateChannelLocked(name string) chan string {
 }
 
 func (conv *myConveyer) shutdown() {
-	conv.mutex.Lock()
-	conv.closed = true
-	close(conv.stopCh)
-	conv.mutex.Unlock()
+	conv.closeOnce.Do(func() {
+		close(conv.stopCh)
 
-	conv.sendersWG.Wait()
+		conv.mutex.Lock()
+		defer conv.mutex.Unlock()
 
-	conv.mutex.Lock()
+		conv.closed = true
 
-	for _, channel := range conv.channels {
-		close(channel)
-	}
-
-	conv.mutex.Unlock()
+		for _, channel := range conv.channels {
+			close(channel)
+		}
+	})
 }

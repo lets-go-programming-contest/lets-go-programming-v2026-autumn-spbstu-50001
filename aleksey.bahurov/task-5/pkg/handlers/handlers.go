@@ -12,7 +12,6 @@ const (
 	noDecoratorMarker   = "no decorator"
 	noMultiplexerMarker = "no multiplexer"
 
-	emptyLen     = 0
 	initialIndex = 0
 )
 
@@ -63,7 +62,7 @@ func SeparatorFunc(ctx context.Context, input chan string, outputs []chan string
 				return nil
 			}
 
-			if len(outputs) == emptyLen {
+			if len(outputs) == 0 {
 				continue
 			}
 
