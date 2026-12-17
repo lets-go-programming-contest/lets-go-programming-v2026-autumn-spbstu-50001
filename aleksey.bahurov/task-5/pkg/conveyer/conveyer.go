@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	"golang.org/x/sync/errgroup"
 )
@@ -21,6 +22,7 @@ const (
 var (
 	errChanNotFound = errors.New("chan not found")
 	errChanClosed   = errors.New("chan closed")
+	errAlreadyRun   = errors.New("conveyer already run")
 )
 
 type handlerFunc func(ctx context.Context) error
@@ -32,8 +34,8 @@ type myConveyer struct {
 	handlers  []handlerFunc
 	stopCh    chan struct{}
 	sendersWG sync.WaitGroup
-	closeOnce sync.Once
 	closed    bool
+	started   atomic.Bool
 }
 
 func New(size int) *myConveyer {
@@ -48,7 +50,6 @@ func New(size int) *myConveyer {
 		handlers:  make([]handlerFunc, 0),
 		stopCh:    make(chan struct{}),
 		sendersWG: sync.WaitGroup{},
-		closeOnce: sync.Once{},
 		closed:    false,
 	}
 }
@@ -122,12 +123,16 @@ func (conv *myConveyer) RegisterSeparator(
 }
 
 func (conv *myConveyer) Run(ctx context.Context) error {
+	if !conv.started.CompareAndSwap(false, true) {
+		return errAlreadyRun
+	}
+
+	defer conv.shutdown()
+
 	conv.mutex.RLock()
 	handlers := make([]handlerFunc, len(conv.handlers))
 	copy(handlers, conv.handlers)
 	conv.mutex.RUnlock()
-
-	defer conv.shutdown()
 
 	group, groupCtx := errgroup.WithContext(ctx)
 
@@ -208,20 +213,18 @@ func (conv *myConveyer) getOrCreateChannelLocked(name string) chan string {
 }
 
 func (conv *myConveyer) shutdown() {
-	conv.closeOnce.Do(func() {
-		conv.mutex.Lock()
-		conv.closed = true
-		close(conv.stopCh)
-		conv.mutex.Unlock()
+	conv.mutex.Lock()
+	conv.closed = true
+	close(conv.stopCh)
+	conv.mutex.Unlock()
 
-		conv.sendersWG.Wait()
+	conv.sendersWG.Wait()
 
-		conv.mutex.Lock()
+	conv.mutex.Lock()
 
-		for _, channel := range conv.channels {
-			close(channel)
-		}
+	for _, channel := range conv.channels {
+		close(channel)
+	}
 
-		conv.mutex.Unlock()
-	})
+	conv.mutex.Unlock()
 }
