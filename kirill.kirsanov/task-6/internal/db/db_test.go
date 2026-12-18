@@ -1,25 +1,35 @@
-package db
+package db_test
 
 import (
 	"errors"
 	"testing"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/kirillkirsanov2007/task-6/internal/db"
 	"github.com/stretchr/testify/require"
 )
 
+var (
+	errTestQuery = errors.New("query error")
+	errTestRows  = errors.New("rows error")
+)
+
 func TestNew(t *testing.T) {
+	t.Parallel()
+
 	database, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer database.Close()
 
-	service := New(database)
+	service := db.New(database)
 
 	require.NotNil(t, service.DB)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestGetNamesSuccess(t *testing.T) {
+	t.Parallel()
+
 	database, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer database.Close()
@@ -31,7 +41,7 @@ func TestGetNamesSuccess(t *testing.T) {
 				AddRow("Bob"),
 		)
 
-	service := New(database)
+	service := db.New(database)
 
 	names, err := service.GetNames()
 
@@ -41,14 +51,16 @@ func TestGetNamesSuccess(t *testing.T) {
 }
 
 func TestGetNamesQueryError(t *testing.T) {
+	t.Parallel()
+
 	database, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer database.Close()
 
 	mock.ExpectQuery("SELECT name FROM users").
-		WillReturnError(errors.New("query error"))
+		WillReturnError(errTestQuery)
 
-	service := New(database)
+	service := db.New(database)
 
 	names, err := service.GetNames()
 
@@ -59,6 +71,8 @@ func TestGetNamesQueryError(t *testing.T) {
 }
 
 func TestGetNamesScanError(t *testing.T) {
+	t.Parallel()
+
 	database, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer database.Close()
@@ -69,7 +83,7 @@ func TestGetNamesScanError(t *testing.T) {
 				AddRow(nil),
 		)
 
-	service := New(database)
+	service := db.New(database)
 
 	names, err := service.GetNames()
 
@@ -80,6 +94,8 @@ func TestGetNamesScanError(t *testing.T) {
 }
 
 func TestGetNamesRowsError(t *testing.T) {
+	t.Parallel()
+
 	database, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer database.Close()
@@ -88,20 +104,21 @@ func TestGetNamesRowsError(t *testing.T) {
 		WillReturnRows(
 			sqlmock.NewRows([]string{"name"}).
 				AddRow("Alice").
-				RowError(0, errors.New("rows error")),
+				RowError(0, errTestRows),
 		)
 
-	service := New(database)
+	service := db.New(database)
 
 	_, err = service.GetNames()
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "rows error")
-	require.ErrorContains(t, err, "rows error")
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
 func TestGetUniqueNamesSuccess(t *testing.T) {
+	t.Parallel()
+
 	database, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer database.Close()
@@ -113,7 +130,7 @@ func TestGetUniqueNamesSuccess(t *testing.T) {
 				AddRow("Bob"),
 		)
 
-	service := New(database)
+	service := db.New(database)
 
 	names, err := service.GetUniqueNames()
 
@@ -123,14 +140,16 @@ func TestGetUniqueNamesSuccess(t *testing.T) {
 }
 
 func TestGetUniqueNamesQueryError(t *testing.T) {
+	t.Parallel()
+
 	database, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer database.Close()
 
 	mock.ExpectQuery("SELECT DISTINCT name FROM users").
-		WillReturnError(errors.New("query error"))
+		WillReturnError(errTestQuery)
 
-	service := New(database)
+	service := db.New(database)
 
 	names, err := service.GetUniqueNames()
 
@@ -141,6 +160,8 @@ func TestGetUniqueNamesQueryError(t *testing.T) {
 }
 
 func TestGetUniqueNamesScanError(t *testing.T) {
+	t.Parallel()
+
 	database, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer database.Close()
@@ -151,7 +172,7 @@ func TestGetUniqueNamesScanError(t *testing.T) {
 				AddRow(nil),
 		)
 
-	service := New(database)
+	service := db.New(database)
 
 	names, err := service.GetUniqueNames()
 
@@ -162,6 +183,8 @@ func TestGetUniqueNamesScanError(t *testing.T) {
 }
 
 func TestGetUniqueNamesRowsError(t *testing.T) {
+	t.Parallel()
+
 	database, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	defer database.Close()
@@ -170,10 +193,10 @@ func TestGetUniqueNamesRowsError(t *testing.T) {
 		WillReturnRows(
 			sqlmock.NewRows([]string{"name"}).
 				AddRow("Alice").
-				RowError(0, errors.New("rows error")),
+				RowError(0, errTestRows),
 		)
 
-	service := New(database)
+	service := db.New(database)
 
 	_, err = service.GetUniqueNames()
 
