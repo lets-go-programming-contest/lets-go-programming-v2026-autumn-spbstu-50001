@@ -83,17 +83,17 @@ func MultiplexerFunc(
 ) error {
 	var waitGroup sync.WaitGroup
 
-	for _, inCh := range inputs {
+	for _, input := range inputs {
 		waitGroup.Add(1)
 
-		go func(inputChan chan string) {
+		go func() {
 			defer waitGroup.Done()
 
 			for {
 				select {
 				case <-ctx.Done():
 					return
-				case data, ok := <-inputChan:
+				case data, ok := <-input:
 					if !ok {
 						return
 					}
@@ -109,7 +109,7 @@ func MultiplexerFunc(
 					}
 				}
 			}
-		}(inCh)
+		}()
 	}
 
 	waitGroup.Wait()
