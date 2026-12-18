@@ -41,7 +41,9 @@ type Heap struct {
 }
 
 func New() *Heap {
-	h := &Heap{}
+	h := &Heap{
+		inner: make(minHeap, 0),
+	}
 	heap.Init(&h.inner)
 
 	return h
