@@ -23,18 +23,20 @@ type testCaseWifi struct {
 	errContains string
 }
 
-var (
-	caseEmptyInterfaces = testCaseWifi{
+func caseEmptyInterfaces() testCaseWifi {
+	return testCaseWifi{
 		name: "empty interfaces",
-		mockOnFunc: func(t *testing.T, mockWifi *WiFiHandle) {
+		mockOnFunc: func(_ *testing.T, mockWifi *WiFiHandle) {
 			mockWifi.On("Interfaces").Return([]*wifi.Interface{}, nil).Once()
 		},
 		want:        nil,
 		errExpected: nil,
 		errContains: "",
 	}
+}
 
-	caseInterfacesError = testCaseWifi{
+func caseInterfacesError() testCaseWifi {
+	return testCaseWifi{
 		name: "interfaces error",
 		mockOnFunc: func(_ *testing.T, mockWifi *WiFiHandle) {
 			mockWifi.On("Interfaces").Return(nil, errInterfaces).Once()
@@ -43,11 +45,15 @@ var (
 		errExpected: errInterfaces,
 		errContains: "getting interfaces",
 	}
+}
 
-	casesGetAddresses = []testCaseWifi{
+func casesGetAddresses() []testCaseWifi {
+	return []testCaseWifi{
 		{
 			name: "success",
 			mockOnFunc: func(t *testing.T, mockWifi *WiFiHandle) {
+				t.Helper()
+
 				ifaces := helperIfacesByAddrs(t, []string{"00:11:22:33:44:55", "aa:bb:cc:dd:ee:ff"})
 				mockWifi.On("Interfaces").Return(ifaces, nil).Once()
 			},
@@ -55,29 +61,34 @@ var (
 			errExpected: nil,
 			errContains: "",
 		},
-		caseEmptyInterfaces,
-		caseInterfacesError,
+		caseEmptyInterfaces(),
+		caseInterfacesError(),
 	}
+}
 
-	casesGetNames = []testCaseWifi{
+func casesGetNames() []testCaseWifi {
+	return []testCaseWifi{
 		{
 			name: "success",
 			mockOnFunc: func(t *testing.T, mockWifi *WiFiHandle) {
-				mockWifi.On("Interfaces").Return(helperIfacesByNames(t, []string{"eth0", "wlan0"}), nil).Once()
+				t.Helper()
+
+				ifaces := helperIfacesByNames(t, []string{"eth0", "wlan0"})
+				mockWifi.On("Interfaces").Return(ifaces, nil).Once()
 			},
 			want:        []string{"eth0", "wlan0"},
 			errExpected: nil,
 			errContains: "",
 		},
-		caseEmptyInterfaces,
-		caseInterfacesError,
+		caseEmptyInterfaces(),
+		caseInterfacesError(),
 	}
-)
+}
 
 func TestGetAddresses(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range casesGetAddresses {
+	for _, tc := range casesGetAddresses() {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -116,7 +127,7 @@ func TestGetAddresses(t *testing.T) {
 func TestGetNames(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range casesGetNames {
+	for _, tc := range casesGetNames() {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 

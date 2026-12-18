@@ -17,52 +17,58 @@ type testCaseDB struct {
 	errContains string
 }
 
-var casesNames = []testCaseDB{
-	{
-		name: "success",
-		mockOnFunc: func(t *testing.T, exp *sqlmock.ExpectedQuery) {
-			exp.WillReturnRows(helperRows(t, []string{"Ivan", "Gena228"}))
+func casesNames() []testCaseDB {
+	return []testCaseDB{
+		{
+			name: "success",
+			mockOnFunc: func(t *testing.T, exp *sqlmock.ExpectedQuery) {
+				t.Helper()
+
+				exp.WillReturnRows(helperRows(t, []string{"Ivan", "Gena228"}))
+			},
+			names:       []string{"Ivan", "Gena228"},
+			errExpected: nil,
+			errContains: "",
 		},
-		names:       []string{"Ivan", "Gena228"},
-		errExpected: nil,
-		errContains: "",
-	},
-	{
-		name: "no rows",
-		mockOnFunc: func(t *testing.T, exp *sqlmock.ExpectedQuery) {
-			exp.WillReturnRows(helperRows(t, []string{}))
+		{
+			name: "no rows",
+			mockOnFunc: func(t *testing.T, exp *sqlmock.ExpectedQuery) {
+				t.Helper()
+
+				exp.WillReturnRows(helperRows(t, []string{}))
+			},
+			names:       []string{},
+			errExpected: nil,
+			errContains: "",
 		},
-		names:       []string{},
-		errExpected: nil,
-		errContains: "",
-	},
-	{
-		name: "query error",
-		mockOnFunc: func(_ *testing.T, exp *sqlmock.ExpectedQuery) {
-			exp.WillReturnError(sql.ErrConnDone)
+		{
+			name: "query error",
+			mockOnFunc: func(_ *testing.T, exp *sqlmock.ExpectedQuery) {
+				exp.WillReturnError(sql.ErrConnDone)
+			},
+			names:       []string{},
+			errExpected: sql.ErrConnDone,
+			errContains: "db query",
 		},
-		names:       []string{},
-		errExpected: sql.ErrConnDone,
-		errContains: "db query",
-	},
-	{
-		name: "scan error",
-		mockOnFunc: func(_ *testing.T, exp *sqlmock.ExpectedQuery) {
-			exp.WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow(nil))
+		{
+			name: "scan error",
+			mockOnFunc: func(_ *testing.T, exp *sqlmock.ExpectedQuery) {
+				exp.WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow(nil))
+			},
+			names:       []string{},
+			errExpected: nil,
+			errContains: "rows scanning",
 		},
-		names:       []string{},
-		errExpected: nil,
-		errContains: "rows scanning",
-	},
-	{
-		name: "rows iteration error",
-		mockOnFunc: func(_ *testing.T, exp *sqlmock.ExpectedQuery) {
-			exp.WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("Ivan").RowError(0, sql.ErrNoRows))
+		{
+			name: "rows iteration error",
+			mockOnFunc: func(_ *testing.T, exp *sqlmock.ExpectedQuery) {
+				exp.WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("Ivan").RowError(0, sql.ErrNoRows))
+			},
+			names:       []string{},
+			errExpected: sql.ErrNoRows,
+			errContains: "rows error",
 		},
-		names:       []string{},
-		errExpected: sql.ErrNoRows,
-		errContains: "rows error",
-	},
+	}
 }
 
 func TestGetNames(t *testing.T) {
@@ -80,7 +86,7 @@ func TestGetUniqueNames(t *testing.T) {
 func runNamesQueryTest(t *testing.T, expectedQuery string, queryFn func(db.DBService) ([]string, error)) {
 	t.Helper()
 
-	for _, tc := range casesNames {
+	for _, tc := range casesNames() {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
