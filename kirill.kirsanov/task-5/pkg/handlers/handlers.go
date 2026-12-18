@@ -24,7 +24,7 @@ func PrefixDecoratorFunc(
 	for {
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("decorator stopped: %w", ctx.Err())
+			return nil
 
 		case value, ok := <-input:
 			if !ok {
@@ -41,7 +41,7 @@ func PrefixDecoratorFunc(
 
 			select {
 			case <-ctx.Done():
-				return fmt.Errorf("decorator stopped: %w", ctx.Err())
+				return nil
 
 			case output <- value:
 			}
@@ -63,7 +63,7 @@ func SeparatorFunc(
 	for {
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("separator stopped: %w", ctx.Err())
+			return nil
 
 		case value, ok := <-input:
 			if !ok {
@@ -72,7 +72,7 @@ func SeparatorFunc(
 
 			select {
 			case <-ctx.Done():
-				return fmt.Errorf("separator stopped: %w", ctx.Err())
+				return nil
 
 			case outputs[index] <- value:
 				index = (index + 1) % len(outputs)
@@ -120,10 +120,6 @@ func MultiplexerFunc(
 	}
 
 	waitGroup.Wait()
-
-	if ctx.Err() != nil {
-		return fmt.Errorf("multiplexer stopped: %w", ctx.Err())
-	}
 
 	return nil
 }
