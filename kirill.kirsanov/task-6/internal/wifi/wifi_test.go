@@ -1,24 +1,31 @@
-package wifi
+package wifi_test
 
 import (
 	"errors"
 	"net"
 	"testing"
 
-	"github.com/mdlayher/wifi"
+	taskwifi "github.com/kirillkirsanov2007/task-6/internal/wifi"
+	mdwifi "github.com/mdlayher/wifi"
 	"github.com/stretchr/testify/require"
 )
 
-func TestNew(t *testing.T) {
-	mockWiFi := NewMockWiFiHandle(t)
+var errInterfaces = errors.New("interfaces error")
 
-	service := New(mockWiFi)
+func TestNew(t *testing.T) {
+	t.Parallel()
+
+	mockWiFi := taskwifi.NewMockWiFiHandle(t)
+
+	service := taskwifi.New(mockWiFi)
 
 	require.NotNil(t, service.WiFi)
 }
 
 func TestGetAddressesSuccess(t *testing.T) {
-	mockWiFi := NewMockWiFiHandle(t)
+	t.Parallel()
+
+	mockWiFi := taskwifi.NewMockWiFiHandle(t)
 
 	address1, err := net.ParseMAC("00:11:22:33:44:55")
 	require.NoError(t, err)
@@ -26,12 +33,12 @@ func TestGetAddressesSuccess(t *testing.T) {
 	address2, err := net.ParseMAC("AA:BB:CC:DD:EE:FF")
 	require.NoError(t, err)
 
-	mockWiFi.On("Interfaces").Return([]*wifi.Interface{
+	mockWiFi.On("Interfaces").Return([]*mdwifi.Interface{
 		{Name: "wlan0", HardwareAddr: address1},
 		{Name: "wlan1", HardwareAddr: address2},
 	}, nil)
 
-	service := New(mockWiFi)
+	service := taskwifi.New(mockWiFi)
 
 	addresses, err := service.GetAddresses()
 
@@ -41,14 +48,16 @@ func TestGetAddressesSuccess(t *testing.T) {
 }
 
 func TestGetAddressesError(t *testing.T) {
-	mockWiFi := NewMockWiFiHandle(t)
+	t.Parallel()
+
+	mockWiFi := taskwifi.NewMockWiFiHandle(t)
 
 	mockWiFi.On("Interfaces").Return(
-		([]*wifi.Interface)(nil),
-		errors.New("interfaces error"),
+		([]*mdwifi.Interface)(nil),
+		errInterfaces,
 	)
 
-	service := New(mockWiFi)
+	service := taskwifi.New(mockWiFi)
 
 	addresses, err := service.GetAddresses()
 
@@ -59,11 +68,13 @@ func TestGetAddressesError(t *testing.T) {
 }
 
 func TestGetAddressesEmpty(t *testing.T) {
-	mockWiFi := NewMockWiFiHandle(t)
+	t.Parallel()
 
-	mockWiFi.On("Interfaces").Return([]*wifi.Interface{}, nil)
+	mockWiFi := taskwifi.NewMockWiFiHandle(t)
 
-	service := New(mockWiFi)
+	mockWiFi.On("Interfaces").Return([]*mdwifi.Interface{}, nil)
+
+	service := taskwifi.New(mockWiFi)
 
 	addresses, err := service.GetAddresses()
 
@@ -73,14 +84,16 @@ func TestGetAddressesEmpty(t *testing.T) {
 }
 
 func TestGetNamesSuccess(t *testing.T) {
-	mockWiFi := NewMockWiFiHandle(t)
+	t.Parallel()
 
-	mockWiFi.On("Interfaces").Return([]*wifi.Interface{
+	mockWiFi := taskwifi.NewMockWiFiHandle(t)
+
+	mockWiFi.On("Interfaces").Return([]*mdwifi.Interface{
 		{Name: "wlan0"},
 		{Name: "wlan1"},
 	}, nil)
 
-	service := New(mockWiFi)
+	service := taskwifi.New(mockWiFi)
 
 	names, err := service.GetNames()
 
@@ -90,14 +103,16 @@ func TestGetNamesSuccess(t *testing.T) {
 }
 
 func TestGetNamesError(t *testing.T) {
-	mockWiFi := NewMockWiFiHandle(t)
+	t.Parallel()
+
+	mockWiFi := taskwifi.NewMockWiFiHandle(t)
 
 	mockWiFi.On("Interfaces").Return(
-		([]*wifi.Interface)(nil),
-		errors.New("interfaces error"),
+		([]*mdwifi.Interface)(nil),
+		errInterfaces,
 	)
 
-	service := New(mockWiFi)
+	service := taskwifi.New(mockWiFi)
 
 	names, err := service.GetNames()
 
@@ -108,11 +123,13 @@ func TestGetNamesError(t *testing.T) {
 }
 
 func TestGetNamesEmpty(t *testing.T) {
-	mockWiFi := NewMockWiFiHandle(t)
+	t.Parallel()
 
-	mockWiFi.On("Interfaces").Return([]*wifi.Interface{}, nil)
+	mockWiFi := taskwifi.NewMockWiFiHandle(t)
 
-	service := New(mockWiFi)
+	mockWiFi.On("Interfaces").Return([]*mdwifi.Interface{}, nil)
+
+	service := taskwifi.New(mockWiFi)
 
 	names, err := service.GetNames()
 
