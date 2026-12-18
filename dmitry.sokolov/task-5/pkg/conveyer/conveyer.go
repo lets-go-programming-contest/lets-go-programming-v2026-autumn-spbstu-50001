@@ -38,8 +38,12 @@ type Conveyer struct {
 func New(size int) *Conveyer {
 	return &Conveyer{
 		size:     size,
+		mu:       sync.RWMutex{},
+		state:    configuring,
 		channels: make(map[string]chan string),
+		handlers: nil,
 		done:     make(chan struct{}),
+		sends:    sync.WaitGroup{},
 	}
 }
 
@@ -64,6 +68,7 @@ func (c *Conveyer) RegisterDecorator(
 ) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	if c.state != configuring {
 		return
 	}
@@ -87,6 +92,7 @@ func (c *Conveyer) RegisterMultiplexer(
 ) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	if c.state != configuring {
 		return
 	}
@@ -114,6 +120,7 @@ func (c *Conveyer) RegisterSeparator(
 ) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
 	if c.state != configuring {
 		return
 	}
@@ -130,40 +137,45 @@ func (c *Conveyer) RegisterSeparator(
 	})
 }
 
-func (conv *Conveyer) Run(ctx context.Context) error {
-	conv.mu.Lock()
-	if conv.state != configuring {
-		conv.mu.Unlock()
+func (c *Conveyer) Run(ctx context.Context) error {
+	c.mu.Lock()
+	if c.state != configuring {
+		c.mu.Unlock()
 
 		return ErrAlreadyRun
 	}
-	conv.state = running
-	conv.mu.Unlock()
+
+	c.state = running
+	c.mu.Unlock()
 
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	stopCallback := context.AfterFunc(runCtx, conv.stopSending)
+	stopCallback := context.AfterFunc(runCtx, c.stopSending)
 	defer stopCallback()
 
-	results := make(chan error, len(conv.handlers))
-	for _, handler := range conv.handlers {
+	results := make(chan error, len(c.handlers))
+
+	for _, handler := range c.handlers {
 		go func() {
 			results <- handler(runCtx)
 		}()
 	}
 
 	var firstErr error
-	for range conv.handlers {
+
+	for range c.handlers {
 		if err := <-results; err != nil && firstErr == nil {
 			firstErr = err
+
 			cancel()
 		}
 	}
 
-	conv.stopSending()
-	conv.sends.Wait()
-	for _, channel := range conv.channels {
+	c.stopSending()
+	c.sends.Wait()
+
+	for _, channel := range c.channels {
 		close(channel)
 	}
 
@@ -186,12 +198,14 @@ func (c *Conveyer) stopSending() {
 
 func (c *Conveyer) Send(input string, data string) error {
 	c.mu.RLock()
+
 	channel, exists := c.channels[input]
 	if !exists {
 		c.mu.RUnlock()
 
 		return ErrChanNotFound
 	}
+
 	if c.state == stopped {
 		c.mu.RUnlock()
 
