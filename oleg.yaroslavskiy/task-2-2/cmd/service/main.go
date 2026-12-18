@@ -1,7 +1,6 @@
 package main
 
 import (
-	"container/heap"
 	"errors"
 	"fmt"
 
@@ -37,15 +36,13 @@ func main() {
 		return
 	}
 
-	dishHeap := &minheap.MinHeap{}
-	heap.Init(dishHeap)
+	dishHeap := minheap.New()
 
 	for _, rating := range ratings {
-		heap.Push(dishHeap, rating)
+		dishHeap.Push(rating)
 
 		if dishHeap.Len() > preference {
-			_, err := dishHeap.SafePop()
-			if err != nil {
+			if _, err := dishHeap.Pop(); err != nil {
 				fmt.Println("Error:", err)
 
 				return
@@ -53,7 +50,7 @@ func main() {
 		}
 	}
 
-	result, err := dishHeap.SafePop()
+	result, err := dishHeap.Pop()
 	if err != nil {
 		fmt.Println("Error:", err)
 
