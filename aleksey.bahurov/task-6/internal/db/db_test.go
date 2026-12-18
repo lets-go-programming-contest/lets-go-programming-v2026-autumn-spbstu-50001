@@ -11,10 +11,58 @@ import (
 
 type testCaseDB struct {
 	name        string
-	rows        *sqlmock.Rows
+	mockOnFunc  func(t *testing.T, exp *sqlmock.ExpectedQuery)
 	names       []string
 	errExpected error
-	wantErr     bool
+	errContains string
+}
+
+var casesNames = []testCaseDB{
+	{
+		name: "success",
+		mockOnFunc: func(t *testing.T, exp *sqlmock.ExpectedQuery) {
+			exp.WillReturnRows(helperRows(t, []string{"Ivan", "Gena228"}))
+		},
+		names:       []string{"Ivan", "Gena228"},
+		errExpected: nil,
+		errContains: "",
+	},
+	{
+		name: "no rows",
+		mockOnFunc: func(t *testing.T, exp *sqlmock.ExpectedQuery) {
+			exp.WillReturnRows(helperRows(t, []string{}))
+		},
+		names:       []string{},
+		errExpected: nil,
+		errContains: "",
+	},
+	{
+		name: "query error",
+		mockOnFunc: func(_ *testing.T, exp *sqlmock.ExpectedQuery) {
+			exp.WillReturnError(sql.ErrConnDone)
+		},
+		names:       []string{},
+		errExpected: sql.ErrConnDone,
+		errContains: "db query",
+	},
+	{
+		name: "scan error",
+		mockOnFunc: func(_ *testing.T, exp *sqlmock.ExpectedQuery) {
+			exp.WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow(nil))
+		},
+		names:       []string{},
+		errExpected: nil,
+		errContains: "rows scanning",
+	},
+	{
+		name: "rows iteration error",
+		mockOnFunc: func(_ *testing.T, exp *sqlmock.ExpectedQuery) {
+			exp.WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("Ivan").RowError(0, sql.ErrNoRows))
+		},
+		names:       []string{},
+		errExpected: sql.ErrNoRows,
+		errContains: "rows error",
+	},
 }
 
 func TestGetNames(t *testing.T) {
@@ -32,35 +80,7 @@ func TestGetUniqueNames(t *testing.T) {
 func runNamesQueryTest(t *testing.T, expectedQuery string, queryFn func(db.DBService) ([]string, error)) {
 	t.Helper()
 
-	testCases := []testCaseDB{
-		{
-			name:  "success",
-			rows:  mockDBRows([]string{"Ivan", "Gena228"}),
-			names: []string{"Ivan", "Gena228"},
-		},
-		{
-			name: "no rows",
-			rows: sqlmock.NewRows([]string{"name"}),
-		},
-		{
-			name:        "query error",
-			errExpected: sql.ErrConnDone,
-			wantErr:     true,
-		},
-		{
-			name:    "scan error",
-			rows:    sqlmock.NewRows([]string{"name"}).AddRow(nil),
-			wantErr: true,
-		},
-		{
-			name:        "rows iteration error",
-			rows:        sqlmock.NewRows([]string{"name"}).AddRow("Ivan").RowError(0, sql.ErrNoRows),
-			errExpected: sql.ErrNoRows,
-			wantErr:     true,
-		},
-	}
-
-	for _, tc := range testCases {
+	for _, tc := range casesNames {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -69,17 +89,12 @@ func runNamesQueryTest(t *testing.T, expectedQuery string, queryFn func(db.DBSer
 
 			dbService := db.New(mockDB)
 
-			exp := mock.ExpectQuery(expectedQuery)
-			if tc.rows != nil {
-				exp.WillReturnRows(tc.rows)
-			} else {
-				exp.WillReturnError(tc.errExpected)
-			}
+			tc.mockOnFunc(t, mock.ExpectQuery(expectedQuery))
 
 			names, err := queryFn(dbService)
 
-			if tc.wantErr {
-				require.Error(t, err)
+			if tc.errContains != "" {
+				require.ErrorContains(t, err, tc.errContains)
 
 				if tc.errExpected != nil {
 					require.ErrorIs(t, err, tc.errExpected)
@@ -88,7 +103,12 @@ func runNamesQueryTest(t *testing.T, expectedQuery string, queryFn func(db.DBSer
 				require.Nil(t, names)
 			} else {
 				require.NoError(t, err)
-				require.Equal(t, tc.names, names)
+
+				if len(tc.names) == 0 {
+					require.Empty(t, names)
+				} else {
+					require.Equal(t, tc.names, names)
+				}
 			}
 
 			mock.ExpectClose()
@@ -98,7 +118,9 @@ func runNamesQueryTest(t *testing.T, expectedQuery string, queryFn func(db.DBSer
 	}
 }
 
-func mockDBRows(names []string) *sqlmock.Rows {
+func helperRows(t *testing.T, names []string) *sqlmock.Rows {
+	t.Helper()
+
 	rows := sqlmock.NewRows([]string{"name"})
 	for _, name := range names {
 		rows = rows.AddRow(name)
