@@ -40,6 +40,8 @@ type conveyer interface {
 	Recv(output string) (string, error)
 }
 
+var _ conveyer = (*Conveyer)(nil)
+
 type Conveyer struct {
 	size     int
 	mu       sync.RWMutex
@@ -48,6 +50,7 @@ type Conveyer struct {
 	started  bool
 	stopped  bool
 	done     chan struct{}
+	sendWG   sync.WaitGroup
 }
 
 func New(size int) *Conveyer {
@@ -63,6 +66,7 @@ func New(size int) *Conveyer {
 		started:  false,
 		stopped:  false,
 		done:     make(chan struct{}),
+		sendWG:   sync.WaitGroup{},
 	}
 }
 
@@ -140,9 +144,13 @@ func (c *Conveyer) RegisterSeparator(
 
 func (c *Conveyer) closeChannels() {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-
 	c.stopped = true
+	c.mu.Unlock()
+
+	c.sendWG.Wait()
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
 	for _, channel := range c.channels {
 		close(channel)
@@ -162,6 +170,13 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	handlers := append([]handlerFn(nil), c.handlers...)
 
 	c.mu.Unlock()
+
+	if len(handlers) == 0 {
+		close(c.done)
+		c.closeChannels()
+
+		return nil
+	}
 
 	runError := c.runHandlers(ctx, handlers)
 
@@ -231,30 +246,31 @@ func (c *Conveyer) runHandlers(
 }
 
 func (c *Conveyer) Send(input string, data string) error {
-	c.mu.RLock()
+	c.mu.Lock()
 
 	channel, exists := c.channels[input]
 	if !exists {
-		c.mu.RUnlock()
+		c.mu.Unlock()
 
 		return ErrChanNotFound
 	}
 
 	if c.stopped {
-		c.mu.RUnlock()
+		c.mu.Unlock()
 
 		return ErrConveyerStopped
 	}
 
+	c.sendWG.Add(1)
+	c.mu.Unlock()
+
+	defer c.sendWG.Done()
+
 	select {
 	case <-c.done:
-		c.mu.RUnlock()
-
 		return ErrConveyerStopped
 
 	case channel <- data:
-		c.mu.RUnlock()
-
 		return nil
 	}
 }
@@ -275,5 +291,3 @@ func (c *Conveyer) Recv(output string) (string, error) {
 
 	return value, nil
 }
-
-var _ conveyer = (*Conveyer)(nil)
