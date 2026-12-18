@@ -23,20 +23,26 @@ type (
 )
 
 type Conveyer struct {
-	mu       sync.RWMutex
-	channels map[string]chan string
-	workers  []func(ctx context.Context) error
-	bufSize  int
-	closed   bool
+	mu        sync.RWMutex
+	channels  map[string]chan string
+	workers   []func(ctx context.Context) error
+	bufSize   int
+	closed    bool
+	stopCh    chan struct{}
+	sendersWG sync.WaitGroup
+	closeOnce sync.Once
 }
 
 func New(size int) *Conveyer {
 	return &Conveyer{
-		mu:       sync.RWMutex{},
-		channels: make(map[string]chan string),
-		workers:  make([]func(ctx context.Context) error, 0),
-		bufSize:  size,
-		closed:   false,
+		mu:        sync.RWMutex{},
+		channels:  make(map[string]chan string),
+		workers:   make([]func(ctx context.Context) error, 0),
+		bufSize:   size,
+		closed:    false,
+		stopCh:    make(chan struct{}),
+		sendersWG: sync.WaitGroup{},
+		closeOnce: sync.Once{},
 	}
 }
 
@@ -121,33 +127,48 @@ func (c *Conveyer) Run(ctx context.Context) error {
 }
 
 func (c *Conveyer) shutdown() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c.closeOnce.Do(func() {
+		c.mu.Lock()
+		c.closed = true
+		close(c.stopCh)
+		c.mu.Unlock()
 
-	c.closed = true
+		c.sendersWG.Wait()
 
-	for _, channel := range c.channels {
-		close(channel)
-	}
+		c.mu.Lock()
+		for _, channel := range c.channels {
+			close(channel)
+		}
+		c.mu.Unlock()
+	})
 }
 
 func (c *Conveyer) Send(input string, data string) error {
 	c.mu.RLock()
-	channel, ok := c.channels[input]
+	channel, exists := c.channels[input]
 	closed := c.closed
-	c.mu.RUnlock()
 
-	if !ok {
-		return fmt.Errorf("%w: %s", ErrChanNotFound, input)
-	}
+	if !exists || closed {
+		c.mu.RUnlock()
 
-	if closed {
+		if !exists {
+			return fmt.Errorf("%w: %s", ErrChanNotFound, input)
+		}
+
 		return fmt.Errorf("%w: %s", ErrConveyerClosed, input)
 	}
 
-	channel <- data
+	c.sendersWG.Add(1)
+	c.mu.RUnlock()
 
-	return nil
+	defer c.sendersWG.Done()
+
+	select {
+	case channel <- data:
+		return nil
+	case <-c.stopCh:
+		return fmt.Errorf("%w: %s", ErrConveyerClosed, input)
+	}
 }
 
 func (c *Conveyer) Recv(output string) (string, error) {
@@ -159,10 +180,10 @@ func (c *Conveyer) Recv(output string) (string, error) {
 		return "", fmt.Errorf("%w: %s", ErrChanNotFound, output)
 	}
 
-	val, opened := <-channel
+	value, opened := <-channel
 	if !opened {
 		return Undefined, nil
 	}
 
-	return val, nil
+	return value, nil
 }
