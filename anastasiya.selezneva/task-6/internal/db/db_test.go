@@ -56,55 +56,70 @@ func testCases() []testCase {
 	}
 }
 
-func TestDBService(t *testing.T) {
-	methods := []struct {
-		name  string
-		query string
-		call  func(db.DBService) ([]string, error)
-	}{
-		{name: "GetNames", query: queryNames, call: db.DBService.GetNames},
-		{name: "GetUniqueNames", query: queryUnique, call: db.DBService.GetUniqueNames},
+func TestDBService_GetNames(t *testing.T) {
+	t.Parallel()
+
+	runCases(t, queryNames, db.DBService.GetNames)
+}
+
+func TestDBService_GetUniqueNames(t *testing.T) {
+	t.Parallel()
+
+	runCases(t, queryUnique, db.DBService.GetUniqueNames)
+}
+
+func runCases(t *testing.T, query string, call func(db.DBService) ([]string, error)) {
+	t.Helper()
+
+	for _, tc := range testCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			mockDB, mock, err := sqlmock.New()
+			if err != nil {
+				t.Fatalf("sqlmock.New: %v", err)
+			}
+
+			defer mockDB.Close()
+
+			expect := mock.ExpectQuery(query)
+			if tc.queryErr != nil {
+				expect.WillReturnError(tc.queryErr)
+			} else {
+				expect.WillReturnRows(tc.rows)
+			}
+
+			got, err := call(db.New(mockDB))
+
+			checkError(t, err, tc)
+
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("expected names %v, got %v", tc.want, got)
+			}
+
+			if err := mock.ExpectationsWereMet(); err != nil {
+				t.Fatalf("unmet expectations: %v", err)
+			}
+		})
+	}
+}
+
+func checkError(t *testing.T, err error, tc testCase) {
+	t.Helper()
+
+	if !tc.wantErr {
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+
+		return
 	}
 
-	for _, method := range methods {
-		for _, tc := range testCases() {
-			t.Run(method.name+"/"+tc.name, func(t *testing.T) {
-				mockDB, mock, err := sqlmock.New()
-				if err != nil {
-					t.Fatalf("sqlmock.New: %v", err)
-				}
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
 
-				defer mockDB.Close()
-
-				expect := mock.ExpectQuery(method.query)
-				if tc.queryErr != nil {
-					expect.WillReturnError(tc.queryErr)
-				} else {
-					expect.WillReturnRows(tc.rows)
-				}
-
-				got, err := method.call(db.New(mockDB))
-
-				if tc.wantErr {
-					if err == nil {
-						t.Fatal("expected error, got nil")
-					}
-
-					if tc.errIs != nil && !errors.Is(err, tc.errIs) {
-						t.Fatalf("expected error %v, got %v", tc.errIs, err)
-					}
-				} else if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-
-				if !slices.Equal(got, tc.want) {
-					t.Fatalf("expected names %v, got %v", tc.want, got)
-				}
-
-				if err := mock.ExpectationsWereMet(); err != nil {
-					t.Fatalf("unmet expectations: %v", err)
-				}
-			})
-		}
+	if tc.errIs != nil && !errors.Is(err, tc.errIs) {
+		t.Fatalf("expected error %v, got %v", tc.errIs, err)
 	}
 }

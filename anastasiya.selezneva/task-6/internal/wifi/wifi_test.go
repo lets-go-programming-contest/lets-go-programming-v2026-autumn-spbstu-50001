@@ -21,6 +21,8 @@ func testInterfaces() []*mdwifi.Interface {
 }
 
 func TestWiFiService_GetAddresses(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name       string
 		interfaces []*mdwifi.Interface
@@ -42,6 +44,8 @@ func TestWiFiService_GetAddresses(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			handle := NewWiFiHandle(t)
 			handle.On("Interfaces").Return(tc.interfaces, tc.err)
 
@@ -67,6 +71,8 @@ func TestWiFiService_GetAddresses(t *testing.T) {
 }
 
 func TestWiFiService_GetNames(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name       string
 		interfaces []*mdwifi.Interface
@@ -81,6 +87,8 @@ func TestWiFiService_GetNames(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			handle := NewWiFiHandle(t)
 			handle.On("Interfaces").Return(tc.interfaces, tc.err)
 
