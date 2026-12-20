@@ -3,6 +3,7 @@ package conveyer
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 )
 
@@ -34,6 +35,9 @@ func (c *Conveyer) RegisterDecorator(
 ) {
 	inputChan, outputChan := c.channel(input), c.channel(output)
 
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
 		return handlerFunc(ctx, inputChan, outputChan)
 	})
@@ -50,6 +54,9 @@ func (c *Conveyer) RegisterMultiplexer(
 	}
 
 	outputChan := c.channel(output)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
 
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
 		return handlerFunc(ctx, inputChans, outputChan)
@@ -68,6 +75,9 @@ func (c *Conveyer) RegisterSeparator(
 		outputChans = append(outputChans, c.channel(name))
 	}
 
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
 	c.handlers = append(c.handlers, func(ctx context.Context) error {
 		return handlerFunc(ctx, inputChan, outputChans)
 	})
@@ -77,30 +87,50 @@ func (c *Conveyer) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	var (
-		waitGroup sync.WaitGroup
-		errOnce   sync.Once
-		runErr    error
-	)
+	c.mu.RLock()
+	handlers := slices.Clone(c.handlers)
+	c.mu.RUnlock()
 
-	for _, handler := range c.handlers {
+	var waitGroup sync.WaitGroup
+
+	errChan := make(chan error, len(handlers))
+
+	for _, handler := range handlers {
 		waitGroup.Add(1)
 
 		go func() {
 			defer waitGroup.Done()
 
 			if err := handler(ctx); err != nil {
-				errOnce.Do(func() {
-					runErr = err
-
-					cancel()
-				})
+				errChan <- err
 			}
 		}()
 	}
 
-	<-ctx.Done()
-	waitGroup.Wait()
+	done := make(chan struct{})
+
+	go func() {
+		waitGroup.Wait()
+		close(done)
+	}()
+
+	var runErr error
+
+	select {
+	case <-ctx.Done():
+	case runErr = <-errChan:
+	case <-done:
+	}
+
+	cancel()
+	<-done
+
+	if runErr == nil {
+		select {
+		case runErr = <-errChan:
+		default:
+		}
+	}
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
