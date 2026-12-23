@@ -11,11 +11,16 @@ import (
 	mywifi "github.com/dmitrys6/task-6/internal/wifi"
 )
 
-//go:generate mockery --all --testonly --quiet --outpkg wifi_test --output .
+//go:generate mockery --name=WiFiHandle --testonly --quiet --outpkg=wifi_test --output=. --filename=WiFiHandle_test.go
+
+const (
+	macAddrFirst  = "00:11:22:33:44:55"
+	macAddrSecond = "aa:bb:cc:dd:ee:ff"
+)
 
 var errInterfacesFailed = errors.New("failed to get interfaces")
 
-func mustParseMAC(t *testing.T, raw string) net.HardwareAddr {
+func helperParseMAC(t *testing.T, raw string) net.HardwareAddr {
 	t.Helper()
 
 	addr, err := net.ParseMAC(raw)
@@ -24,67 +29,131 @@ func mustParseMAC(t *testing.T, raw string) net.HardwareAddr {
 	return addr
 }
 
+func helperParseMACs(t *testing.T, rawList []string) []net.HardwareAddr {
+	t.Helper()
+
+	addrs := make([]net.HardwareAddr, 0, len(rawList))
+	for _, raw := range rawList {
+		addrs = append(addrs, helperParseMAC(t, raw))
+	}
+
+	return addrs
+}
+
+func helperMakeInterfaces(t *testing.T) []*wifi.Interface {
+	t.Helper()
+
+	return []*wifi.Interface{
+		{
+			Index:        1,
+			Name:         "wlan0",
+			HardwareAddr: helperParseMAC(t, macAddrFirst),
+			PHY:          0,
+			Device:       1,
+			Type:         wifi.InterfaceTypeStation,
+			Frequency:    2412,
+		},
+		{
+			Index:        2,
+			Name:         "wlan1",
+			HardwareAddr: helperParseMAC(t, macAddrSecond),
+			PHY:          1,
+			Device:       2,
+			Type:         wifi.InterfaceTypeAP,
+			Frequency:    5180,
+		},
+	}
+}
+
+type wifiAddressesTestCase struct {
+	name         string
+	mockOnFunc   func(t *testing.T, mockWiFi *WiFiHandle)
+	expectedMACs []string
+	expectedErr  error
+}
+
+type wifiNamesTestCase struct {
+	name        string
+	mockOnFunc  func(t *testing.T, mockWiFi *WiFiHandle)
+	expected    []string
+	expectedErr error
+}
+
+var casesGetAddresses = []wifiAddressesTestCase{
+	{
+		name: "success with multiple interfaces",
+		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+			t.Helper()
+
+			mockWiFi.On("Interfaces").Return(helperMakeInterfaces(t), nil).Once()
+		},
+		expectedMACs: []string{macAddrFirst, macAddrSecond},
+		expectedErr:  nil,
+	},
+	{
+		name: "success with empty interfaces",
+		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+			t.Helper()
+
+			mockWiFi.On("Interfaces").Return([]*wifi.Interface{}, nil).Once()
+		},
+		expectedMACs: []string{},
+		expectedErr:  nil,
+	},
+	{
+		name: "interfaces error",
+		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+			t.Helper()
+
+			mockWiFi.On("Interfaces").Return(nil, errInterfacesFailed).Once()
+		},
+		expectedMACs: nil,
+		expectedErr:  errInterfacesFailed,
+	},
+}
+
+var casesGetNames = []wifiNamesTestCase{
+	{
+		name: "success with multiple interfaces",
+		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+			t.Helper()
+
+			mockWiFi.On("Interfaces").Return(helperMakeInterfaces(t), nil).Once()
+		},
+		expected:    []string{"wlan0", "wlan1"},
+		expectedErr: nil,
+	},
+	{
+		name: "success with empty interfaces",
+		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+			t.Helper()
+
+			mockWiFi.On("Interfaces").Return([]*wifi.Interface{}, nil).Once()
+		},
+		expected:    []string{},
+		expectedErr: nil,
+	},
+	{
+		name: "interfaces error",
+		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+			t.Helper()
+
+			mockWiFi.On("Interfaces").Return(nil, errInterfacesFailed).Once()
+		},
+		expected:    nil,
+		expectedErr: errInterfacesFailed,
+	},
+}
+
 func TestWiFiServiceGetAddresses(t *testing.T) {
 	t.Parallel()
 
-	macFirst := mustParseMAC(t, "00:11:22:33:44:55")
-	macSecond := mustParseMAC(t, "aa:bb:cc:dd:ee:ff")
-
-	testCases := []struct {
-		name        string
-		interfaces  []*wifi.Interface
-		mockErr     error
-		expected    []net.HardwareAddr
-		expectedErr error
-	}{
-		{
-			name: "success with multiple interfaces",
-			interfaces: []*wifi.Interface{
-				{
-					Index:        1,
-					Name:         "wlan0",
-					HardwareAddr: macFirst,
-					PHY:          0,
-					Device:       1,
-					Type:         wifi.InterfaceTypeStation,
-					Frequency:    2412,
-				},
-				{
-					Index:        2,
-					Name:         "wlan1",
-					HardwareAddr: macSecond,
-					PHY:          1,
-					Device:       2,
-					Type:         wifi.InterfaceTypeAP,
-					Frequency:    5180,
-				},
-			},
-			mockErr:     nil,
-			expected:    []net.HardwareAddr{macFirst, macSecond},
-			expectedErr: nil,
-		},
-		{
-			name:        "success with empty interfaces",
-			interfaces:  []*wifi.Interface{},
-			mockErr:     nil,
-			expected:    []net.HardwareAddr{},
-			expectedErr: nil,
-		},
-		{
-			name:        "interfaces error",
-			interfaces:  nil,
-			mockErr:     errInterfacesFailed,
-			expected:    nil,
-			expectedErr: errInterfacesFailed,
-		},
-	}
-
-	for _, testCase := range testCases {
+	for _, testCase := range casesGetAddresses {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			mockWiFi := NewWiFiHandle(t)
-			mockWiFi.On("Interfaces").Return(testCase.interfaces, testCase.mockErr).Once()
+			testCase.mockOnFunc(t, mockWiFi)
 
 			service := mywifi.New(mockWiFi)
 
@@ -97,7 +166,7 @@ func TestWiFiServiceGetAddresses(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-			require.Equal(t, testCase.expected, addrs)
+			require.Equal(t, helperParseMACs(t, testCase.expectedMACs), addrs)
 		})
 	}
 }
@@ -105,64 +174,12 @@ func TestWiFiServiceGetAddresses(t *testing.T) {
 func TestWiFiServiceGetNames(t *testing.T) {
 	t.Parallel()
 
-	macFirst := mustParseMAC(t, "00:11:22:33:44:55")
-	macSecond := mustParseMAC(t, "aa:bb:cc:dd:ee:ff")
-
-	testCases := []struct {
-		name        string
-		interfaces  []*wifi.Interface
-		mockErr     error
-		expected    []string
-		expectedErr error
-	}{
-		{
-			name: "success with multiple interfaces",
-			interfaces: []*wifi.Interface{
-				{
-					Index:        1,
-					Name:         "wlan0",
-					HardwareAddr: macFirst,
-					PHY:          0,
-					Device:       1,
-					Type:         wifi.InterfaceTypeStation,
-					Frequency:    2412,
-				},
-				{
-					Index:        2,
-					Name:         "wlan1",
-					HardwareAddr: macSecond,
-					PHY:          1,
-					Device:       2,
-					Type:         wifi.InterfaceTypeAP,
-					Frequency:    5180,
-				},
-			},
-			mockErr:     nil,
-			expected:    []string{"wlan0", "wlan1"},
-			expectedErr: nil,
-		},
-		{
-			name:        "success with empty interfaces",
-			interfaces:  []*wifi.Interface{},
-			mockErr:     nil,
-			expected:    []string{},
-			expectedErr: nil,
-		},
-		{
-			name:        "interfaces error",
-			interfaces:  nil,
-			mockErr:     errInterfacesFailed,
-			expected:    nil,
-			expectedErr: errInterfacesFailed,
-		},
-	}
-
-	for _, testCase := range testCases {
+	for _, testCase := range casesGetNames {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			mockWiFi := NewWiFiHandle(t)
-			mockWiFi.On("Interfaces").Return(testCase.interfaces, testCase.mockErr).Once()
+			testCase.mockOnFunc(t, mockWiFi)
 
 			service := mywifi.New(mockWiFi)
 
