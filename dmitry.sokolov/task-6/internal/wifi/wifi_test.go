@@ -79,76 +79,80 @@ type wifiNamesTestCase struct {
 	expectedErr error
 }
 
-var casesGetAddresses = []wifiAddressesTestCase{
-	{
-		name: "success with multiple interfaces",
-		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
-			t.Helper()
+func casesGetAddresses() []wifiAddressesTestCase {
+	return []wifiAddressesTestCase{
+		{
+			name: "success with multiple interfaces",
+			mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+				t.Helper()
 
-			mockWiFi.On("Interfaces").Return(helperMakeInterfaces(t), nil).Once()
+				mockWiFi.On("Interfaces").Return(helperMakeInterfaces(t), nil).Once()
+			},
+			expectedMACs: []string{macAddrFirst, macAddrSecond},
+			expectedErr:  nil,
 		},
-		expectedMACs: []string{macAddrFirst, macAddrSecond},
-		expectedErr:  nil,
-	},
-	{
-		name: "success with empty interfaces",
-		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
-			t.Helper()
+		{
+			name: "success with empty interfaces",
+			mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+				t.Helper()
 
-			mockWiFi.On("Interfaces").Return([]*wifi.Interface{}, nil).Once()
+				mockWiFi.On("Interfaces").Return([]*wifi.Interface{}, nil).Once()
+			},
+			expectedMACs: []string{},
+			expectedErr:  nil,
 		},
-		expectedMACs: []string{},
-		expectedErr:  nil,
-	},
-	{
-		name: "interfaces error",
-		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
-			t.Helper()
+		{
+			name: "interfaces error",
+			mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+				t.Helper()
 
-			mockWiFi.On("Interfaces").Return(nil, errInterfacesFailed).Once()
+				mockWiFi.On("Interfaces").Return(nil, errInterfacesFailed).Once()
+			},
+			expectedMACs: nil,
+			expectedErr:  errInterfacesFailed,
 		},
-		expectedMACs: nil,
-		expectedErr:  errInterfacesFailed,
-	},
+	}
 }
 
-var casesGetNames = []wifiNamesTestCase{
-	{
-		name: "success with multiple interfaces",
-		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
-			t.Helper()
+func casesGetNames() []wifiNamesTestCase {
+	return []wifiNamesTestCase{
+		{
+			name: "success with multiple interfaces",
+			mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+				t.Helper()
 
-			mockWiFi.On("Interfaces").Return(helperMakeInterfaces(t), nil).Once()
+				mockWiFi.On("Interfaces").Return(helperMakeInterfaces(t), nil).Once()
+			},
+			expected:    []string{"wlan0", "wlan1"},
+			expectedErr: nil,
 		},
-		expected:    []string{"wlan0", "wlan1"},
-		expectedErr: nil,
-	},
-	{
-		name: "success with empty interfaces",
-		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
-			t.Helper()
+		{
+			name: "success with empty interfaces",
+			mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+				t.Helper()
 
-			mockWiFi.On("Interfaces").Return([]*wifi.Interface{}, nil).Once()
+				mockWiFi.On("Interfaces").Return([]*wifi.Interface{}, nil).Once()
+			},
+			expected:    []string{},
+			expectedErr: nil,
 		},
-		expected:    []string{},
-		expectedErr: nil,
-	},
-	{
-		name: "interfaces error",
-		mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
-			t.Helper()
+		{
+			name: "interfaces error",
+			mockOnFunc: func(t *testing.T, mockWiFi *WiFiHandle) {
+				t.Helper()
 
-			mockWiFi.On("Interfaces").Return(nil, errInterfacesFailed).Once()
+				mockWiFi.On("Interfaces").Return(nil, errInterfacesFailed).Once()
+			},
+			expected:    nil,
+			expectedErr: errInterfacesFailed,
 		},
-		expected:    nil,
-		expectedErr: errInterfacesFailed,
-	},
+	}
 }
 
 func TestWiFiServiceGetAddresses(t *testing.T) {
 	t.Parallel()
 
-	for _, testCase := range casesGetAddresses {
+	for _, testCase := range casesGetAddresses() {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
@@ -174,7 +178,7 @@ func TestWiFiServiceGetAddresses(t *testing.T) {
 func TestWiFiServiceGetNames(t *testing.T) {
 	t.Parallel()
 
-	for _, testCase := range casesGetNames {
+	for _, testCase := range casesGetNames() {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
